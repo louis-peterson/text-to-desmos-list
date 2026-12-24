@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Desmos Phonetic List Converter</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --border: #d1d5db;
+      --code-bg: #f3f4f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 2rem 1rem;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.75rem;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    }
+    h1 {
+      margin: 0 0 0.25rem;
+      font-size: 1.5rem;
+    }
+    .subtitle {
+      margin: 0 0 1.25rem;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 0.4rem;
+      font-size: 0.9rem;
+    }
+    textarea {
+      width: 100%;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 1rem;
+      font-family: inherit;
+      resize: vertical;
+    }
+    textarea.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9rem;
+      background: var(--code-bg);
+    }
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin: 0.85rem 0 1.25rem;
+      font-size: 0.9rem;
+    }
+    .options label {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-weight: 500;
+      margin: 0;
+      cursor: pointer;
+    }
+    .preview-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 0.65rem 0.9rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.95rem;
+    }
+    .preview-box span {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 600;
+      color: #1e40af;
+    }
+    .actions {
+      display: flex;
+      gap: 0.6rem;
+      margin-top: 0.75rem;
+      align-items: center;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: #e5e7eb;
+      color: #111827;
+    }
+    button.secondary:hover { background: #d1d5db; }
+    .status {
+      font-size: 0.85rem;
+      color: #16a34a;
+      font-weight: 600;
+    }
+    .rules {
+      margin-top: 1.5rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .rules ul {
+      margin: 0.4rem 0 0;
+      padding-left: 1.25rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Desmos Phonetic List Converter</h1>
+    <p class="subtitle">Type normal English text below to apply your graph's misspelling rules and generate the Desmos list.</p>
+
+    <label for="inputText">Input Text</label>
+    <textarea id="inputText" rows="3" placeholder="Type text here...">The quick brown fox jumps over the lazy dog</textarea>
+
+    <div class="options">
+      <label><input type="checkbox" id="wrapWord"> Wrap in <code>W_{ord}=\left[ ... \right]</code></label>
+      <label><input type="checkbox" id="applyRules" checked> Apply misspelling rules</label>
+    </div>
+
+    <div class="preview-box">
+      Phonetic preview: <span id="phoneticPreview"></span>
+    </div>
+
+    <label for="outputText">Desmos List Output</label>
+    <textarea id="outputText" class="mono" rows="5" readonly></textarea>
+
+    <div class="actions">
+      <button id="copyBtn">Copy List</button>
+      <button id="clearBtn" class="secondary">Clear</button>
+      <span id="statusMsg" class="status"></span>
+    </div>
+
+    <div class="rules">
+      <strong>Built-in Misspelling Rules:</strong>
+      <ul>
+        <li><strong>THE</strong> before consonants → <code>THU</code></li>
+        <li><strong>Long OH</strong> words (e.g., <em>over</em>) → inserts <code>S_{pace}</code> after <code>O</code> (<code>O,S_{pace},V,E,R</code>)</li>
+        <li><strong>Long AY</strong> inside words (e.g., <em>lazy</em>) → <code>AY</code> (<code>LAYZY</code>)</li>
+        <li><strong>Voiced -S &amp; Silent-E + S</strong> endings → <code>Z</code> / <code>EZ</code> (e.g., <em>jumps</em> → <code>JUMPZ</code>, <em>lines</em> → <code>LYNEZ</code>)</li>
+        <li><strong>-TION</strong> → <code>SHON</code> (e.g., <em>action</em> → <code>AKSHON</code>)</li>
+        <li><strong>Silent GH</strong> → dropped and respelled phonetically (e.g., <em>night</em> → <code>NITE</code>, <em>high</em> → <code>HY</code>, <em>through</em> → <code>THROO</code>)</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    // Specific word overrides tuned to the Desmos phoneme synthesizer
+    const WORD_MAP = {
+      "OVER": "O VER",
+      "LAZY": "LAYZY",
+      "JUMPS": "JUMPZ",
+      "SO": "SOW",
+      "ZERO": "ZEEROW",
+      "HIGH": "HY",
+      "NIGHT": "NITE",
+      "BRIGHT": "BRITE",
+      "LIGHT": "LITE",
+      "THROUGH": "THROO",
+      "LINES": "LYNEZ",
+      "SLIDERS": "SLYDERZ",
+      "WAVES": "WAYVZ",
+      "CURVES": "KERVZ",
+      "CIRCLES": "SERKLZ",
+      "SLOPES": "SLOPZ",
+      "SHINES": "SHYNEZ",
+      "ACTION": "AKSHON",
+      "ACTIONS": "AKSHONZ",
+      "MOTION": "MOWSHON",
+      "FUNCTION": "FUNGKSHON",
+      "FUNCTIONS": "FUNGKSHONZ",
+      "BEFORE": "BEEFOR",
+      "EYES": "IZE",
+      "CLOSE": "KLOWZ",
+      "WATCH": "WOCH",
+      "TO": "TOO",
+      "COME": "KOM",
+      "COMES": "KOMZ",
+      "CLIMB": "KLIME",
+      "WHILE": "WILE",
+      "TOUCH": "TUCH",
+      "BEAT": "BEET",
+      "COLORS": "KOLERZ",
+      "VECTORS": "VEKTERZ",
+      "TANGENTS": "TANJENTZ",
+      "PARABOLAS": "PARABOLAZ",
+      "POLYGONS": "POLIGONZ",
+      "AREAS": "EREEAZ",
+      "TICKERS": "TIKERZ",
+      "PATTERNS": "PATERNZ",
+      "INFINITE": "INFINIT",
+      "X": "EKS",
+      "Y": "WY"
+    };
+
+    function applyMisspelling(rawWords) {
+      return rawWords.map((word, idx) => {
+        const w = word.toUpperCase();
+        const nextWord = (rawWords[idx + 1] || "").toUpperCase();
+
+        // "THE" before consonants -> "THU"
+        if (w === "THE") {
+          return nextWord && !/^[AEIOU]/.test(nextWord) ? "THU" : "THE";
+        }
+
+        if (WORD_MAP[w]) {
+          return WORD_MAP[w];
+        }
+
+        let res = w;
+
+        // -TION / -TIONS -> SHON / SHONZ
+        res = res.replace(/TIONS$/, "SHONZ");
+        res = res.replace(/TION$/, "SHON");
+
+        // Silent GH rules
+        res = res.replace(/IGHT/g, "ITE");
+        res = res.replace(/IGH$/g, "Y");
+        res = res.replace(/OUGH$/g, "OO");
+
+        // Silent-E + plural/verb S -> EZ (avoid double E words)
+        if (res.length > 3 && /[^AEIOU]ES$/.test(res) && !/CHES$|SHES$|SES$|ZES$|XES$/.test(res)) {
+          res = res.slice(0, -1) + "Z";
+        }
+
+        return res;
+      });
+    }
+
+    function convert() {
+      const raw = document.getElementById("inputText").value;
+      const useRules = document.getElementById("applyRules").checked;
+      const wrap = document.getElementById("wrapWord").checked;
+
+      // Keep only letters and split on whitespace
+      const cleanedWords = raw
+        .replace(/[^a-zA-Z\s]/g, "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+
+      if (cleanedWords.length === 0) {
+        document.getElementById("phoneticPreview").textContent = "";
+        document.getElementById("outputText").value = "";
+        return;
+      }
+
+      const processedWords = useRules
+        ? applyMisspelling(cleanedWords)
+        : cleanedWords.map(w => w.toUpperCase());
+
+      // Flatten spaces inserted inside overrides (e.g. "O VER" -> ["O", "VER"])
+      const finalChunks = processedWords.flatMap(w => w.split(" ").filter(Boolean));
+
+      document.getElementById("phoneticPreview").textContent = finalChunks.join(" ");
+
+      const desmosTokens = finalChunks
+        .map(word => word.split("").join(","))
+        .join(",S_{pace},");
+
+      document.getElementById("outputText").value = wrap
+        ? `W_{ord}=\\left[${desmosTokens}\\right]`
+        : desmosTokens;
+    }
+
+    document.getElementById("inputText").addEventListener("input", convert);
+    document.getElementById("applyRules").addEventListener("change", convert);
+    document.getElementById("wrapWord").addEventListener("change", convert);
+
+    document.getElementById("copyBtn").addEventListener("click", () => {
+      const out = document.getElementById("outputText").value;
+      if (!out) return;
+      navigator.clipboard.writeText(out).then(() => {
+        const msg = document.getElementById("statusMsg");
+        msg.textContent = "Copied!";
+        setTimeout(() => { msg.textContent = ""; }, 1800);
+      });
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      document.getElementById("inputText").value = "";
+      convert();
+    });
+
+    // Run once on load for the sample sentence
+    convert();
+  </script>
+</body>
+</html>
