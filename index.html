@@ -92,6 +92,7 @@
     }
     .actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 0.6rem;
       margin-top: 0.75rem;
       align-items: center;
@@ -152,6 +153,7 @@
 
     <div class="actions">
       <button id="copyBtn">Copy List</button>
+      <button id="randomBtn" class="secondary">Random Sentence</button>
       <button id="clearBtn" class="secondary">Clear</button>
       <span id="statusMsg" class="status"></span>
     </div>
@@ -176,6 +178,17 @@
   </div>
 
   <script>
+    const SAMPLE_SENTENCES = [
+      "The quick brown fox jumps over the lazy dog",
+      "Curves and lines sliders in time",
+      "Bright polygons shade the night sky",
+      "A quick motion moves the function over",
+      "Sine waves rise before my eyes",
+      "Watch the ticker run through the night",
+      "Slopes climb steep while roots run deep",
+      "Action and motion flow over the grid"
+    ];
+
     const WORD_MAP = {
       "A": "A",
       "OVER": "O VER",
@@ -225,6 +238,7 @@
     };
 
     const VOWELS = new Set(["A", "E", "I", "O", "U"]);
+    let lastSentenceIndex = -1;
 
     function collapseDoubledConsonants(str) {
       return str.replace(/([^AEIOU])\1+/g, "$1");
@@ -318,9 +332,22 @@
         : desmosTokens;
     }
 
+    function pickRandomSentence() {
+      let nextIndex;
+      do {
+        nextIndex = Math.floor(Math.random() * SAMPLE_SENTENCES.length);
+      } while (SAMPLE_SENTENCES.length > 1 && nextIndex === lastSentenceIndex);
+
+      lastSentenceIndex = nextIndex;
+      document.getElementById("inputText").value = SAMPLE_SENTENCES[nextIndex];
+      convert();
+    }
+
     document.getElementById("inputText").addEventListener("input", convert);
     document.getElementById("applyRules").addEventListener("change", convert);
     document.getElementById("wrapWord").addEventListener("change", convert);
+
+    document.getElementById("randomBtn").addEventListener("click", pickRandomSentence);
 
     document.getElementById("copyBtn").addEventListener("click", () => {
       const out = document.getElementById("outputText").value;
