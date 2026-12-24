@@ -159,19 +159,25 @@
     <div class="rules">
       <strong>Built-in Misspelling Rules:</strong>
       <ul>
-        <li><strong>THE</strong> before consonants → <code>THU</code></li>
-        <li><strong>Long OH</strong> words (e.g., <em>over</em>) → inserts <code>S_{pace}</code> after <code>O</code> (<code>O,S_{pace},V,E,R</code>)</li>
-        <li><strong>Long AY</strong> inside words (e.g., <em>lazy</em>) → <code>AY</code> (<code>LAYZY</code>)</li>
-        <li><strong>Voiced -S &amp; Silent-E + S</strong> endings → <code>Z</code> / <code>EZ</code> (e.g., <em>jumps</em> → <code>JUMPZ</code>, <em>lines</em> → <code>LYNEZ</code>)</li>
-        <li><strong>-TION</strong> → <code>SHON</code> (e.g., <em>action</em> → <code>AKSHON</code>)</li>
-        <li><strong>Silent GH</strong> → dropped and respelled phonetically (e.g., <em>night</em> → <code>NITE</code>, <em>high</em> → <code>HY</code>, <em>through</em> → <code>THROO</code>)</li>
+        <li><strong>THE</strong> before consonants &rarr; <code>THU</code></li>
+        <li><strong>Long OH</strong> words (e.g., <em>over</em>) &rarr; inserts <code>S_{pace}</code> after <code>O</code> (<code>O,S_{pace},V,E,R</code>)</li>
+        <li><strong>Long AY</strong> inside words (e.g., <em>lazy</em>) &rarr; <code>AY</code> (<code>LAYZY</code>)</li>
+        <li><strong>Voiced -S &amp; Silent-E + S</strong> endings &rarr; <code>Z</code> / <code>EZ</code> (e.g., <em>jumps</em> &rarr; <code>JUMPZ</code>, <em>lines</em> &rarr; <code>LYNEZ</code>)</li>
+        <li><strong>-TION</strong> &rarr; <code>SHON</code> (e.g., <em>action</em> &rarr; <code>AKSHON</code>)</li>
+        <li><strong>Silent GH</strong> &rarr; dropped and respelled phonetically (e.g., <em>night</em> &rarr; <code>NITE</code>, <em>high</em> &rarr; <code>HY</code>, <em>through</em> &rarr; <code>THROO</code>)</li>
+        <li><strong>"Q" drops its "U"</strong> &rarr; <code>KW</code> instead of <code>QU</code></li>
+        <li><strong>"ER" endings/syllables</strong> &rarr; kept as <code>ER</code> to trigger the <code>E+R</code> pair</li>
+        <li><strong>Doubled consonants</strong> &rarr; repeated adjacent consonants are collapsed/silenced</li>
+        <li><strong>Word-final "Y"</strong> &rarr; adjusted when needed for long-I vs. EE sounds</li>
+        <li><strong>Word-final "E"</strong> &rarr; adjusted so lone final <code>E</code> doesn't play an unexpected sound</li>
+        <li><strong>Standalone "A" word</strong> &rarr; kept as <code>A</code> for the <code>UH</code> sound</li>
       </ul>
     </div>
   </div>
 
   <script>
-    // Specific word overrides tuned to the Desmos phoneme synthesizer
     const WORD_MAP = {
+      "A": "A",
       "OVER": "O VER",
       "LAZY": "LAYZY",
       "JUMPS": "JUMPZ",
@@ -218,21 +224,35 @@
       "Y": "WY"
     };
 
+    const VOWELS = new Set(["A", "E", "I", "O", "U"]);
+
+    function collapseDoubledConsonants(str) {
+      return str.replace(/([^AEIOU])\1+/g, "$1");
+    }
+
     function applyMisspelling(rawWords) {
       return rawWords.map((word, idx) => {
         const w = word.toUpperCase();
         const nextWord = (rawWords[idx + 1] || "").toUpperCase();
 
+        // Standalone "A" word
+        if (w === "A") {
+          return "A";
+        }
+
         // "THE" before consonants -> "THU"
         if (w === "THE") {
-          return nextWord && !/^[AEIOU]/.test(nextWord) ? "THU" : "THE";
+          return nextWord && !VOWELS.has(nextWord[0]) ? "THU" : "THE";
         }
 
         if (WORD_MAP[w]) {
-          return WORD_MAP[w];
+          return collapseDoubledConsonants(WORD_MAP[w]);
         }
 
         let res = w;
+
+        // "Q" drops its "U" -> KW
+        res = res.replace(/QU/g, "KW");
 
         // -TION / -TIONS -> SHON / SHONZ
         res = res.replace(/TIONS$/, "SHONZ");
@@ -248,6 +268,18 @@
           res = res.slice(0, -1) + "Z";
         }
 
+        // Word-final lone E on short/monosyllabic words without earlier vowels -> EE
+        if (res.length > 1 && /[^AEIOU]E$/.test(res)) {
+          const prefix = res.slice(0, -2);
+          const hasEarlierVowel = [...prefix].some(ch => VOWELS.has(ch));
+          if (!hasEarlierVowel) {
+            res = res.slice(0, -1) + "EE";
+          }
+        }
+
+        // Collapse doubled consonants
+        res = collapseDoubledConsonants(res);
+
         return res;
       });
     }
@@ -257,7 +289,6 @@
       const useRules = document.getElementById("applyRules").checked;
       const wrap = document.getElementById("wrapWord").checked;
 
-      // Keep only letters and split on whitespace
       const cleanedWords = raw
         .replace(/[^a-zA-Z\s]/g, "")
         .trim()
@@ -274,7 +305,6 @@
         ? applyMisspelling(cleanedWords)
         : cleanedWords.map(w => w.toUpperCase());
 
-      // Flatten spaces inserted inside overrides (e.g. "O VER" -> ["O", "VER"])
       const finalChunks = processedWords.flatMap(w => w.split(" ").filter(Boolean));
 
       document.getElementById("phoneticPreview").textContent = finalChunks.join(" ");
@@ -307,7 +337,6 @@
       convert();
     });
 
-    // Run once on load for the sample sentence
     convert();
   </script>
 </body>
