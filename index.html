@@ -107,16 +107,23 @@
       font-weight: 600;
       cursor: pointer;
     }
-    button:hover { background: var(--accent-hover); }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
     button.secondary {
       background: #e5e7eb;
       color: #111827;
     }
-    button.secondary:hover { background: #d1d5db; }
+    button.secondary:hover:not(:disabled) { background: #d1d5db; }
     .status {
       font-size: 0.85rem;
       color: #16a34a;
       font-weight: 600;
+    }
+    .status.info {
+      color: #2563eb;
     }
     .rules {
       margin-top: 1.5rem;
@@ -153,7 +160,8 @@
 
     <div class="actions">
       <button id="copyBtn">Copy List</button>
-      <button id="randomBtn" class="secondary">Random Sentence</button>
+      <button id="aiRandomBtn" class="secondary">AI Random Sentence</button>
+      <button id="randomBtn" class="secondary">Preset Sentence</button>
       <button id="clearBtn" class="secondary">Clear</button>
       <span id="statusMsg" class="status"></span>
     </div>
@@ -177,7 +185,9 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/transformers.min.js";
+
     const SAMPLE_SENTENCES = [
       "The quick brown fox jumps over the lazy dog",
       "Curves and lines sliders in time",
@@ -187,6 +197,15 @@
       "Watch the ticker run through the night",
       "Slopes climb steep while roots run deep",
       "Action and motion flow over the grid"
+    ];
+
+    const AI_PROMPTS = [
+      "A bright wave moves over the",
+      "The math graph shines through the",
+      "A quick slider changes the",
+      "The night sky glows above a",
+      "A funny robot jumps over the",
+      "The secret code plays a"
     ];
 
     const WORD_MAP = {
@@ -239,6 +258,19 @@
 
     const VOWELS = new Set(["A", "E", "I", "O", "U"]);
     let lastSentenceIndex = -1;
+    let lastPromptIndex = -1;
+    let generatorPromise = null;
+
+    function showStatus(text, isInfo = false, duration = 2200) {
+      const msg = document.getElementById("statusMsg");
+      msg.textContent = text;
+      msg.className = isInfo ? "status info" : "status";
+      if (duration > 0) {
+        setTimeout(() => {
+          if (msg.textContent === text) msg.textContent = "";
+        }, duration);
+      }
+    }
 
     function collapseDoubledConsonants(str) {
       return str.replace(/([^AEIOU])\1+/g, "$1");
@@ -249,40 +281,22 @@
         const w = word.toUpperCase();
         const nextWord = (rawWords[idx + 1] || "").toUpperCase();
 
-        // Standalone "A" word
-        if (w === "A") {
-          return "A";
-        }
-
-        // "THE" before consonants -> "THU"
-        if (w === "THE") {
-          return nextWord && !VOWELS.has(nextWord[0]) ? "THU" : "THE";
-        }
-
-        if (WORD_MAP[w]) {
-          return collapseDoubledConsonants(WORD_MAP[w]);
-        }
+        if (w === "A") return "A";
+        if (w === "THE") return nextWord && !VOWELS.has(nextWord[0]) ? "THU" : "THE";
+        if (WORD_MAP[w]) return collapseDoubledConsonants(WORD_MAP[w]);
 
         let res = w;
-
-        // "Q" drops its "U" -> KW
         res = res.replace(/QU/g, "KW");
-
-        // -TION / -TIONS -> SHON / SHONZ
         res = res.replace(/TIONS$/, "SHONZ");
         res = res.replace(/TION$/, "SHON");
-
-        // Silent GH rules
         res = res.replace(/IGHT/g, "ITE");
         res = res.replace(/IGH$/g, "Y");
         res = res.replace(/OUGH$/g, "OO");
 
-        // Silent-E + plural/verb S -> EZ (avoid double E words)
         if (res.length > 3 && /[^AEIOU]ES$/.test(res) && !/CHES$|SHES$|SES$|ZES$|XES$/.test(res)) {
           res = res.slice(0, -1) + "Z";
         }
 
-        // Word-final lone E on short/monosyllabic words without earlier vowels -> EE
         if (res.length > 1 && /[^AEIOU]E$/.test(res)) {
           const prefix = res.slice(0, -2);
           const hasEarlierVowel = [...prefix].some(ch => VOWELS.has(ch));
@@ -291,10 +305,7 @@
           }
         }
 
-        // Collapse doubled consonants
-        res = collapseDoubledConsonants(res);
-
-        return res;
+        return collapseDoubledConsonants(res);
       });
     }
 
@@ -320,7 +331,6 @@
         : cleanedWords.map(w => w.toUpperCase());
 
       const finalChunks = processedWords.flatMap(w => w.split(" ").filter(Boolean));
-
       document.getElementById("phoneticPreview").textContent = finalChunks.join(" ");
 
       const desmosTokens = finalChunks
@@ -343,19 +353,72 @@
       convert();
     }
 
+    async function getGenerator() {
+      if (!generatorPromise) {
+        generatorPromise = pipeline("text-generation", "Xenova/distilgpt2");
+      }
+      return generatorPromise;
+    }
+
+    async function generateAISentence() {
+      const aiBtn = document.getElementById("aiRandomBtn");
+      aiBtn.disabled = true;
+
+      try {
+        if (!generatorPromise) {
+          showStatus("Loading free browser AI model...", true, 0);
+        } else {
+          showStatus("Generating sentence...", true, 0);
+        }
+
+        const generator = await getGenerator();
+
+        let nextPromptIdx;
+        do {
+          nextPromptIdx = Math.floor(Math.random() * AI_PROMPTS.length);
+        } while (AI_PROMPTS.length > 1 && nextPromptIdx === lastPromptIndex);
+        lastPromptIndex = nextPromptIdx;
+
+        const prompt = AI_PROMPTS[nextPromptIdx];
+        const result = await generator(prompt, {
+          max_new_tokens: 7,
+          do_sample: true,
+          temperature: 0.9,
+          top_k: 40
+        });
+
+        let generated = result[0]?.generated_text || prompt;
+        // Trim to a single sentence-like chunk of letters/spaces
+        generated = generated
+          .split(/[.!?\n]/)[0]
+          .replace(/[^a-zA-Z\s]/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+
+        document.getElementById("inputText").value = generated || prompt;
+        convert();
+        showStatus("AI sentence ready!");
+      } catch (err) {
+        console.error(err);
+        pickRandomSentence();
+        showStatus("AI unavailable—used preset sentence");
+      } finally {
+        aiBtn.disabled = false;
+      }
+    }
+
     document.getElementById("inputText").addEventListener("input", convert);
     document.getElementById("applyRules").addEventListener("change", convert);
     document.getElementById("wrapWord").addEventListener("change", convert);
 
+    document.getElementById("aiRandomBtn").addEventListener("click", generateAISentence);
     document.getElementById("randomBtn").addEventListener("click", pickRandomSentence);
 
     document.getElementById("copyBtn").addEventListener("click", () => {
       const out = document.getElementById("outputText").value;
       if (!out) return;
       navigator.clipboard.writeText(out).then(() => {
-        const msg = document.getElementById("statusMsg");
-        msg.textContent = "Copied!";
-        setTimeout(() => { msg.textContent = ""; }, 1800);
+        showStatus("Copied!");
       });
     });
 
